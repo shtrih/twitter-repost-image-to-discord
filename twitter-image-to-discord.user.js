@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         twitter-image-to-discord.user.js
 // @namespace    https://github.com/shtrih
-// @version      2.16
+// @version      2.17
 // @description  Repost Image to Discord via Webhook in one click!
 // @author       shtrih
 // @match        https://twitter.com/*
@@ -44,8 +44,9 @@ const STORAGE_KEY = 'twttr-img2dscrd',
         large: 'large (2048px)',
         orig: 'orig (original)'
     },
-    EMBED_DOMAINS = ['fixvx.com', 'cunnyx.com'],
-    DEFAULT_EMBED_DOMAIN = 'fixvx.com'
+    EMBED_DOMAINS = ['fixvx.com', 'vxtwitter.com', 'fxtwitter.com', 'fixupx.com', 'cunnyx.com'],
+    DEFAULT_EMBED_DOMAIN = 'fixvx.com',
+    EMBED_LANGS = ['en', 'ru', 'ja', 'ko', 'zh', 'es', 'pt', 'fr', 'de', 'it', 'tr', 'id', 'vi', 'th', 'uk', 'pl']
 ;
 
 run();
@@ -262,7 +263,7 @@ function run () {
         }
     `);
 
-    const getReposterForm = (reposterNickname, isAuthorInText, imageSize, embedDomain) => `<div class="reposter">
+    const getReposterForm = (reposterNickname, isAuthorInText, imageSize, embedDomain, embedLang) => `<div class="reposter">
             <p><label>Your nickname:
                 <input type="text" placeholder="Optional" name="nickname" value="${reposterNickname}" /></label></p>
             <p>
@@ -279,6 +280,12 @@ function run () {
                 <input type="text" name="embedDomain" placeholder="${DEFAULT_EMBED_DOMAIN}" list="${STORAGE_KEY}-embed-domains" value="${embedDomain}" pattern="^(https?:[/]{2})?([a-zA-Z0-9-]+[.])+[a-zA-Z]{2,}[/]?$" />
                 <datalist id="${STORAGE_KEY}-embed-domains">${EMBED_DOMAINS.map((domain) =>
                     `<option value="${domain}"></option>`
+                ).join('')}</datalist>
+            </label></p>
+            <p><label>Embed language (optional):
+                <input type="text" name="embedLang" placeholder="off" list="${STORAGE_KEY}-embed-langs" value="${embedLang}" pattern="^[a-z]{2}(-[a-zA-Z]{2,4})?$" />
+                <datalist id="${STORAGE_KEY}-embed-langs">${EMBED_LANGS.map((lang) =>
+                    `<option value="${lang}"></option>`
                 ).join('')}</datalist>
             </label></p>
         </div>`,
@@ -323,6 +330,7 @@ function run () {
                     authorInText: 0,
                     imageSize: 'medium',
                     embedDomain: DEFAULT_EMBED_DOMAIN,
+                    embedLang: '',
                     hooks: [
                         hook()
                     ]
@@ -330,7 +338,7 @@ function run () {
             }
 
             formsContainer.insertAdjacentHTML('afterbegin',
-                getReposterForm(config.reposterNickname || '', config.authorInText || 0, config.imageSize, config.embedDomain || DEFAULT_EMBED_DOMAIN)
+                getReposterForm(config.reposterNickname || '', config.authorInText || 0, config.imageSize, config.embedDomain || DEFAULT_EMBED_DOMAIN, config.embedLang || '')
             );
             formsContainer.insertAdjacentHTML('beforeend',
                 config.hooks.map((item) => getHooksForm(item.title, item.uri)).join('')
@@ -345,6 +353,7 @@ function run () {
             );
             cfg.imageSize = dialogEl.querySelector('select[name="imageSize"]').value;
             cfg.embedDomain = dialogEl.querySelector('input[name="embedDomain"]').value.trim() || DEFAULT_EMBED_DOMAIN;
+            cfg.embedLang = dialogEl.querySelector('input[name="embedLang"]').value.trim();
 
             dialogEl.querySelectorAll('.hooks').forEach(function (block) {
                 const inputs = block.querySelectorAll('input'),
@@ -427,7 +436,10 @@ function run () {
                 .replace(/^https?:[/]{2}/, '')
                 .replace(/[/].*$/, '')
             ;
-            return 'https://' + domain + uri;
+            // Appending a language code makes vxtwitter/fixvx translate the embed
+            // text; fxtwitter/fixupx only localize their embed labels with it
+            const lang = (config.embedLang || '').trim();
+            return 'https://' + domain + uri + (lang ? '/' + lang : '');
         },
         getText = (container) => {
             const
