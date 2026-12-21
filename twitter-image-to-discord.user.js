@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         twitter-image-to-discord.user.js
 // @namespace    https://github.com/shtrih
-// @version      2.17
+// @version      2.18
 // @description  Repost Image to Discord via Webhook in one click!
 // @author       shtrih
 // @match        https://twitter.com/*
@@ -250,6 +250,13 @@ function run () {
         }
         .js-mediaembed .share-42 {
             display: none;
+        }
+        /* carousel prev/next navigation must stay above the share pills; the
+           translate() on the wrapper creates its own stacking context, so the
+           wrapper itself needs the z-index, not the button. Matching any labeled
+           button in a vertically centered floating wrapper keeps it locale-proof */
+        article div[class*="top-1/2"][class*="-translate-y-1/2"]:has(> button[aria-label]) {
+            z-index: 30;
         }
         /* the settings pill reuses the chip styles, but floats above the page;
            this rule must stay after the .share-42 ones to win position/z-index */
