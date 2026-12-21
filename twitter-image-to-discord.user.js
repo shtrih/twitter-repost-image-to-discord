@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         twitter-image-to-discord.user.js
 // @namespace    https://github.com/shtrih
-// @version      2.13
+// @version      2.16
 // @description  Repost Image to Discord via Webhook in one click!
 // @author       shtrih
 // @match        https://twitter.com/*
@@ -52,22 +52,6 @@ run();
 
 function run () {
     GM_addStyle(`
-        .${STORAGE_KEY}-button {
-            position: fixed;
-            bottom: 0;
-            right: 0;
-            font-size: 0;
-            width: 32px;
-            background-color: #222f75;
-            color: #eee;
-            fill: #eee;
-            border-radius: 3px 0 0 0;
-            z-index: 1000;
-        }
-        .${STORAGE_KEY}-button:hover {
-            background-color: #865dca;
-            cursor: pointer;
-        }
         #${STORAGE_KEY} {
             position: fixed;
             top: 50%;
@@ -192,30 +176,65 @@ function run () {
         }
         .share-42 {
             position: absolute;
-            background: rgba(250, 250, 250, 0.9);
-            font-size: 14px;
-            padding: 0 2px;
-            margin: 0 2px;
+            background: rgba(255, 255, 255, 0.92);
+            color: #1c2733;
+            font-size: 13px;
+            line-height: 18px;
+            padding: 1px 6px;
+            margin: 1px;
+            border: 1px solid rgba(0, 0, 0, 0.15);
+            border-radius: 9999px;
+            /* shadow keeps the pills visible on light photos too */
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+            white-space: nowrap;
             /* must sit above the new UI's media overlay link (z-10) */
             z-index: 20;
-            color: #555;
-            line-height: 18px;
+            transition: background-color .1s ease, border-color .1s ease;
+        }
+        /* transparent row wrapper positions one hook's chips; the chips inside
+           are separate pills — a pill nested into another renders concentric rings */
+        .share-42-group {
+            position: absolute;
         }
         .share-42:hover {
-            text-decoration: underline;
+            background: rgba(232, 244, 253, 0.95);
+            border-color: #1d9bf0;
             cursor: pointer;
         }
-        /* tweetdeck */
+        /* chips flow inline inside their group; absolutely positioned siblings
+           would all take the same static position and cover each other */
+        .share-42-group .share-42 {
+            position: relative;
+        }
+        /* dark theme: new UI sets data-theme on <html>, tweetdeck used a class */
+        html[data-theme="dark"] .share-42,
         html.dark .share-42 {
-            background: rgba(21, 32, 43, 0.9);
+            background: rgba(21, 32, 43, 0.92);
+            color: #eee;
+            border-color: rgba(255, 255, 255, 0.22);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+        }
+        html[data-theme="dark"] .share-42:hover,
+        html.dark .share-42:hover {
+            background: rgba(32, 58, 82, 0.95);
+            border-color: #1d9bf0;
         }
         .js-mediaembed .share-42 {
             display: none;
         }
+        /* the settings pill reuses the chip styles, but floats above the page;
+           this rule must stay after the .share-42 ones to win position/z-index */
+        .${STORAGE_KEY}-settings {
+            position: fixed;
+            bottom: 6px;
+            right: 6px;
+            z-index: 1000;
+            font-size: 15px;
+            padding: 2px 8px;
+        }
     `);
 
-    const settingsIcon = '<svg viewBox="0 0 24 24" class="settings"><g><path d="M12 8.21c-2.09 0-3.79 1.7-3.79 3.79s1.7 3.79 3.79 3.79 3.79-1.7 3.79-3.79-1.7-3.79-3.79-3.79zm0 6.08c-1.262 0-2.29-1.026-2.29-2.29S10.74 9.71 12 9.71s2.29 1.026 2.29 2.29-1.028 2.29-2.29 2.29z"></path><path d="M12.36 22.375h-.722c-1.183 0-2.154-.888-2.262-2.064l-.014-.147c-.025-.287-.207-.533-.472-.644-.286-.12-.582-.065-.798.115l-.116.097c-.868.725-2.253.663-3.06-.14l-.51-.51c-.836-.84-.896-2.154-.14-3.06l.098-.118c.186-.222.23-.523.122-.787-.11-.272-.358-.454-.646-.48l-.15-.014c-1.18-.107-2.067-1.08-2.067-2.262v-.722c0-1.183.888-2.154 2.064-2.262l.156-.014c.285-.025.53-.207.642-.473.11-.27.065-.573-.12-.795l-.094-.116c-.757-.908-.698-2.223.137-3.06l.512-.512c.804-.804 2.188-.865 3.06-.14l.116.098c.218.184.528.23.79.122.27-.112.452-.358.477-.643l.014-.153c.107-1.18 1.08-2.066 2.262-2.066h.722c1.183 0 2.154.888 2.262 2.064l.014.156c.025.285.206.53.472.64.277.117.58.062.794-.117l.12-.102c.867-.723 2.254-.662 3.06.14l.51.512c.836.838.896 2.153.14 3.06l-.1.118c-.188.22-.234.522-.123.788.112.27.36.45.646.478l.152.014c1.18.107 2.067 1.08 2.067 2.262v.723c0 1.183-.888 2.154-2.064 2.262l-.155.014c-.284.024-.53.205-.64.47-.113.272-.067.574.117.795l.1.12c.756.905.696 2.22-.14 3.06l-.51.51c-.807.804-2.19.864-3.06.14l-.115-.096c-.217-.183-.53-.23-.79-.122-.273.114-.455.36-.48.646l-.014.15c-.107 1.173-1.08 2.06-2.262 2.06zm-3.773-4.42c.3 0 .593.06.87.175.79.328 1.324 1.054 1.4 1.896l.014.147c.037.4.367.7.77.7h.722c.4 0 .73-.3.768-.7l.014-.148c.076-.842.61-1.567 1.392-1.892.793-.33 1.696-.182 2.333.35l.113.094c.178.148.366.18.493.18.206 0 .4-.08.546-.227l.51-.51c.284-.284.305-.73.048-1.038l-.1-.12c-.542-.65-.677-1.54-.352-2.323.326-.79 1.052-1.32 1.894-1.397l.155-.014c.397-.037.7-.367.7-.77v-.722c0-.4-.303-.73-.702-.768l-.152-.014c-.846-.078-1.57-.61-1.895-1.393-.326-.788-.19-1.678.353-2.327l.1-.118c.257-.31.236-.756-.048-1.04l-.51-.51c-.146-.147-.34-.227-.546-.227-.127 0-.315.032-.492.18l-.12.1c-.634.528-1.55.67-2.322.354-.788-.327-1.32-1.052-1.397-1.896l-.014-.155c-.035-.397-.365-.7-.767-.7h-.723c-.4 0-.73.303-.768.702l-.014.152c-.076.843-.608 1.568-1.39 1.893-.787.326-1.693.183-2.33-.35l-.118-.096c-.18-.15-.368-.18-.495-.18-.206 0-.4.08-.546.226l-.512.51c-.282.284-.303.73-.046 1.038l.1.118c.54.653.677 1.544.352 2.325-.327.788-1.052 1.32-1.895 1.397l-.156.014c-.397.037-.7.367-.7.77v.722c0 .4.303.73.702.768l.15.014c.848.078 1.573.612 1.897 1.396.325.786.19 1.675-.353 2.325l-.096.115c-.26.31-.238.756.046 1.04l.51.51c.146.147.34.227.546.227.127 0 .315-.03.492-.18l.116-.096c.406-.336.923-.524 1.453-.524z"></path></g></svg>',
-        getReposterForm = (reposterNickname, isAuthorInText, imageSize, embedDomain) => `<div class="reposter">
+    const getReposterForm = (reposterNickname, isAuthorInText, imageSize, embedDomain) => `<div class="reposter">
             <p><label>Your nickname:
                 <input type="text" placeholder="Optional" name="nickname" value="${reposterNickname}" /></label></p>
             <p>
@@ -242,8 +261,9 @@ function run () {
                 <p><label>Webhook URL: <input type="url" placeholder="https://discord.com/api/webhooks/00000000000000000000/XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" pattern="^https?://discord(app)?[.]com/.+" value="${hookUri}" /></label></p>
             </div>
         </div>`,
-        spoilerTitle = '🕶️',
+        spoilerTitle = '🙈',
         textMessageTitle = '📝',
+        tweetLinkTitle = '🔗',
         createShareLink = (title, hookIndex) => {
             const link = document.createElement('div');
             link.className = 'btn-link share-42';
@@ -421,20 +441,23 @@ function run () {
                     // username   string   override the default username of the webhook	false
                 }
                 , shareLink = e.target.closest('.share-42')
+                , action = shareLink.dataset.action
                 , hookUri = config.hooks[ shareLink.dataset.hookIndex ].uri
             ;
             let content = ``,
                 byNickname = getUserLogin(btnsContainer)
             ;
-            if (containerType === TYPE_IMG) {
+            if (action === 'tweet') {
+                content = fixDomain(getTweetLink(btnsContainer))
+            } else if (containerType === TYPE_IMG) {
                 content = getImgURI(btnsContainer)
             } else if (containerType === TYPE_VID) {
                 content = fixDomain(getTweetLink(btnsContainer))
             }
 
-            if (shareLink.textContent === spoilerTitle+textMessageTitle) {
+            if (action === 'spoiler') {
                 content = `|| ${content} ||`;
-            } else if (shareLink.textContent === textMessageTitle) {
+            } else if (action === 'text') {
                 let message = prompt("Enter your message", getText(btnsContainer));
                 if (message === null) {
                     return
@@ -479,24 +502,45 @@ function run () {
 
             shareButtons = document.createElement('div');
             for (let i = 0; i < cfg.hooks.length; i++) {
+                // A transparent wrapper positions the row; the chips inside are
+                // separate pills — a pill nested into another renders concentric rings
+                const group = document.createElement('div');
+                group.className = 'share-42-group';
+                group.setAttribute('style', `top: ${i * 30 + 4}px`);
+
                 const link = createShareLink(cfg.hooks[i].title, i);
-                link.setAttribute('style', `top: ${i * 16 + 4}px`);
+                link.setAttribute('style', 'display: inline-block');
                 link.addEventListener('click', shareClickHandler);
 
                 const spoilerLink = createShareLink(spoilerTitle, i);
                 spoilerLink.title = 'With spoiler';
+                spoilerLink.dataset.action = 'spoiler';
                 spoilerLink.setAttribute('style', 'display: inline-block');
                 spoilerLink.addEventListener('click', shareClickHandler);
 
                 const textLink = createShareLink(textMessageTitle, i);
                 textLink.title = 'With text message';
+                textLink.dataset.action = 'text';
                 textLink.setAttribute('style', 'display: inline-block');
                 textLink.addEventListener('click', shareClickHandler);
 
-                spoilerLink.append(textLink);
-                link.append(spoilerLink);
-                shareButtons.append(link);
+                const tweetLinkBtn = createShareLink(tweetLinkTitle, i);
+                tweetLinkBtn.title = 'Whole tweet link (embed)';
+                tweetLinkBtn.dataset.action = 'tweet';
+                tweetLinkBtn.setAttribute('style', 'display: inline-block');
+                tweetLinkBtn.classList.add('share-42-tweet');
+                tweetLinkBtn.addEventListener('click', shareClickHandler);
+
+                group.append(link, spoilerLink, textLink, tweetLinkBtn);
+                shareButtons.append(group);
             }
+        },
+        // The whole-tweet link button duplicates the main hook action on videos,
+        // so it is only shown while hovering photo media
+        toggleTweetLinks = function (visible) {
+            shareButtons.querySelectorAll('.share-42-tweet').forEach((el) => {
+                el.style.display = visible ? 'inline-block' : 'none';
+            });
         }
     ;
     let btnsContainer,
@@ -523,7 +567,7 @@ function run () {
     <button type="button" class="dlg-cancel">Cancel</button>
 </div>
 </div>
-<a class="${STORAGE_KEY}-button" title="Settings of twitter-image-to-discord.user.js">${settingsIcon}</a>`);
+<a class="share-42 ${STORAGE_KEY}-settings" title="Settings of twitter-image-to-discord.user.js">⚙️</a>`);
 
     const dialog = document.getElementById(STORAGE_KEY),
         formsContainer = dialog.querySelector('.dlg-forms'),
@@ -548,7 +592,7 @@ function run () {
         formsContainer.insertAdjacentHTML('beforeend', getHooksForm('', ''));
     });
 
-    document.querySelector(`.${STORAGE_KEY}-button`).addEventListener('click', () => {
+    document.querySelector(`.${STORAGE_KEY}-settings`).addEventListener('click', () => {
         dialog.classList.remove('hidden');
     });
 
@@ -634,22 +678,26 @@ function run () {
         containerType = TYPE_IMG;
         btnsContainer = el.closest('a');
         btnsContainer?.prepend(shareButtons);
+        toggleTweetLinks(true);
     });
     // New UI: the matched element is the media box itself, there is no <a> wrapper
     hoverEnter(CONTAINER_IMG_NEW, (el) => {
         containerType = TYPE_IMG;
         btnsContainer = el;
         el.prepend(shareButtons);
+        toggleTweetLinks(true);
     });
     hoverEnter(CONTAINER_VID, (el) => {
         containerType = TYPE_VID;
         btnsContainer = el;
         el.prepend(shareButtons);
+        toggleTweetLinks(false);
     });
     hoverEnter(CONTAINER_VID_NEW, (el) => {
         containerType = TYPE_VID;
         btnsContainer = el;
         el.prepend(shareButtons);
+        toggleTweetLinks(false);
     });
     hoverLeave(CONTAINER_TEXT, () => {
         shareButtons.remove();
