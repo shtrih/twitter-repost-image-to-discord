@@ -192,19 +192,47 @@ function run () {
             transition: background-color .1s ease, border-color .1s ease;
         }
         /* transparent row wrapper positions one hook's chips; the chips inside
-           are separate pills — a pill nested into another renders concentric rings */
+           are separate pills — a pill nested into another renders concentric rings.
+           z-index must beat the media overlay link (z-10), otherwise the pointer
+           over the invisible icon area hits the overlay and never hovers the row */
         .share-42-group {
             position: absolute;
+            z-index: 20;
         }
         .share-42:hover {
             background: rgba(232, 244, 253, 0.95);
             border-color: #1d9bf0;
             cursor: pointer;
         }
+        /* single-emoji action chips become circles — narrower than text pills */
+        .share-42[data-action] {
+            box-sizing: border-box;
+            width: 22px;
+            height: 22px;
+            padding: 0;
+            line-height: 20px;
+            text-align: center;
+            border-radius: 50%;
+        }
         /* chips flow inline inside their group; absolutely positioned siblings
            would all take the same static position and cover each other */
         .share-42-group .share-42 {
             position: relative;
+            display: inline-block;
+        }
+        /* action icons stay invisible to keep the feed clean; they pop up when
+           the pointer is over the row (the hook pill or the reserved icon area).
+           visibility — not display — keeps the space reserved, so the hover zone
+           is always the whole row and icons don't vanish under the cursor */
+        .share-42-group .share-42[data-action] {
+            visibility: hidden;
+        }
+        .share-42-group:hover .share-42[data-action] {
+            visibility: visible;
+        }
+        /* videos: the whole-tweet chip is redundant, stays hidden on hover too */
+        .share-42-tweet-disabled {
+            visibility: hidden !important;
         }
         /* dark theme: new UI sets data-theme on <html>, tweetdeck used a class */
         html[data-theme="dark"] .share-42,
@@ -506,28 +534,24 @@ function run () {
                 // separate pills — a pill nested into another renders concentric rings
                 const group = document.createElement('div');
                 group.className = 'share-42-group';
-                group.setAttribute('style', `top: ${i * 30 + 4}px`);
+                group.setAttribute('style', `top: ${i * 28 + 4}px`);
 
                 const link = createShareLink(cfg.hooks[i].title, i);
-                link.setAttribute('style', 'display: inline-block');
                 link.addEventListener('click', shareClickHandler);
 
                 const spoilerLink = createShareLink(spoilerTitle, i);
                 spoilerLink.title = 'With spoiler';
                 spoilerLink.dataset.action = 'spoiler';
-                spoilerLink.setAttribute('style', 'display: inline-block');
                 spoilerLink.addEventListener('click', shareClickHandler);
 
                 const textLink = createShareLink(textMessageTitle, i);
                 textLink.title = 'With text message';
                 textLink.dataset.action = 'text';
-                textLink.setAttribute('style', 'display: inline-block');
                 textLink.addEventListener('click', shareClickHandler);
 
                 const tweetLinkBtn = createShareLink(tweetLinkTitle, i);
                 tweetLinkBtn.title = 'Whole tweet link (embed)';
                 tweetLinkBtn.dataset.action = 'tweet';
-                tweetLinkBtn.setAttribute('style', 'display: inline-block');
                 tweetLinkBtn.classList.add('share-42-tweet');
                 tweetLinkBtn.addEventListener('click', shareClickHandler);
 
@@ -539,7 +563,7 @@ function run () {
         // so it is only shown while hovering photo media
         toggleTweetLinks = function (visible) {
             shareButtons.querySelectorAll('.share-42-tweet').forEach((el) => {
-                el.style.display = visible ? 'inline-block' : 'none';
+                el.classList.toggle('share-42-tweet-disabled', !visible);
             });
         }
     ;
