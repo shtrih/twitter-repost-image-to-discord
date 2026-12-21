@@ -379,9 +379,10 @@ function run () {
             // Drop quoted posts so their text doesn't leak into the parent's text
             article.querySelectorAll('article article').forEach(quoted => quoted.remove());
 
-            // The tweet text container carries a lang attribute in both UIs;
-            // the old UI fallback XPath is kept for older DOM variants
-            const textDiv = article.querySelector('div[lang]');
+            // The tweet text container carries a lang attribute; a machine-translated
+            // post renders the text without lang in a .text-lead.whitespace-pre-wrap
+            // div instead (the original text div has these classes too)
+            const textDiv = article.querySelector('div[lang], div.text-lead.whitespace-pre-wrap');
             if (textDiv) {
                 return textDiv.textContent
             }
