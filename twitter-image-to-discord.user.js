@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         twitter-image-to-discord.user.js
 // @namespace    https://github.com/shtrih
-// @version      2.12
+// @version      2.13
 // @description  Repost Image to Discord via Webhook in one click!
 // @author       shtrih
 // @match        https://twitter.com/*
@@ -239,7 +239,7 @@ function run () {
             <span class="drag-handle" title="Drag to sort">&#x280F;</span>
             <div class="hook-fields">
                 <p><label>Title: <input type="text" placeholder="Post to Discord" value="${title}" /></label></p>
-                <p><label>Webhook URL: <input type="url" placeholder="https://discord.com/api/webhooks/00000000000000000000/XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" pattern="^https?:[/]{2}(discord(app)?[.]com)[/].+" value="${hookUri}" /></label></p>
+                <p><label>Webhook URL: <input type="url" placeholder="https://discord.com/api/webhooks/00000000000000000000/XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" pattern="^https?://discord(app)?[.]com/.+" value="${hookUri}" /></label></p>
             </div>
         </div>`,
         spoilerTitle = '🕶️',
