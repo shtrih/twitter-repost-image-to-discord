@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         twitter-image-to-discord.user.js
 // @namespace    https://github.com/shtrih
-// @version      2.10
+// @version      2.11
 // @description  Repost Image to Discord via Webhook in one click!
 // @author       shtrih
 // @match        https://twitter.com/*
@@ -25,9 +25,16 @@
 
 let config;
 const STORAGE_KEY = 'twttr-img2dscrd',
+    // Old UI / TweetDeck: media blocks carry data-testid attributes
     CONTAINER_IMG = 'section article div[data-testid="tweetPhoto"] img:not([alt="Embedded video"])',
-    CONTAINER_VID = 'section article div[data-testid="tweetPhoto"]:has([data-testid="playButton"])',
-    CONTAINER_VID2 = 'section article div[data-testid="tweetPhoto"]:has(div[data-testid="videoPlayer"])',
+    CONTAINER_VID = 'section article div[data-testid="tweetPhoto"]:has([data-testid="playButton"]), section article div[data-testid="tweetPhoto"]:has(div[data-testid="videoPlayer"])',
+    // New UI (2026 redesign): no data-testid anywhere. Every photo (feed grid, carousel
+    // cell, quoted post) lives in a div.relative.overflow-hidden covered by an overlay
+    // link /…/photo/N, videos render as a plain <video> inside a similar box.
+    // [role="link"] (quoted post card) also carries these classes but wraps the whole
+    // card — excluding it prevents avatar/text false positives
+    CONTAINER_IMG_NEW = 'section article div.relative.overflow-hidden:not([role="link"]):has(img[src*="pbs.twimg.com/media/"]):not(:has(video))',
+    CONTAINER_VID_NEW = 'section article div.relative.overflow-hidden:not([role="link"]):has(video)',
     CONTAINER_TEXT = 'section article',
     TYPE_IMG = 'img',
     TYPE_VID = 'vid',
@@ -187,7 +194,8 @@ function run () {
             font-size: 14px;
             padding: 0 2px;
             margin: 0 2px;
-            z-index: 2;
+            /* must sit above the new UI's media overlay link (z-10) */
+            z-index: 20;
             color: #555;
             line-height: 18px;
         }
@@ -292,7 +300,31 @@ function run () {
             shareButtonsCreate(cfg);
         },
         getTweetLink = (container) => {
-            return container.closest('article')?.querySelector('time')?.closest('a')?.getAttribute('href')
+            const article = container.closest('article')
+            if (!article) {
+                return
+            }
+
+            // New UI: the photo is covered by an overlay link /user/status/<id>/photo/<n>
+            // (a video box has no such link). For a quoted post this is the only link
+            // carrying its status id, so it must be checked before the article ones
+            const mediaLink = container.querySelector('a[href*="/photo/"]')
+            if (mediaLink) {
+                return mediaLink.getAttribute('href').replace(/\/photo\/\d+$/, '')
+            }
+
+            // Old UI: the timestamp <time> element is linked to the tweet
+            const timeLink = article.querySelector('time')?.closest('a')?.getAttribute('href')
+            if (timeLink) {
+                return timeLink
+            }
+
+            // New UI: the timestamp link is /user/status/<id>; quoted-post links live
+            // inside a [role="link"] card (or end with /photo/<n>) — skip them
+            const statusLink = [...article.querySelectorAll('a[href*="/status/"]')]
+                .find(a => /^\/[^/]+\/status\/\d+$/.test(a.getAttribute('href')) && !a.closest('[role="link"]'))
+            ;
+            return statusLink?.getAttribute('href')
         },
         getImgURI = (imageContainer) => {
             const img = imageContainer.querySelector('img'),
@@ -302,19 +334,23 @@ function run () {
 
             // External link image has no :orig version
             if (!/[/]card_img[/]/.test(imageUri)) {
-                imageUri = img.previousElementSibling
-                    .getAttribute('style')
-                    // background-image: url("https://pbs.twimg.com/media/EA0z0mvVUAAY1Ck?format=jpg&name=small"); →
-                    // → https://pbs.twimg.com/media/EA0z0mvVUAAY1Ck?format=jpg&name=small
-                    .replace('filter: brightness(1); ', '')
-                    .replace('background-image: url("', '')
-                    .replace(/"[)];$/, '')
-                ;
+                // Old UI: the url comes from the background-image style of the sibling div.
+                // New UI: the img has the src directly and there is no sibling at all
+                const bgStyle = img.previousElementSibling?.getAttribute('style');
+                if (bgStyle && bgStyle.includes('background-image')) {
+                    imageUri = bgStyle
+                        // background-image: url("https://pbs.twimg.com/media/EA0z0mvVUAAY1Ck?format=jpg&name=small"); →
+                        // → https://pbs.twimg.com/media/EA0z0mvVUAAY1Ck?format=jpg&name=small
+                        .replace('filter: brightness(1); ', '')
+                        .replace('background-image: url("', '')
+                        .replace(/"[)];$/, '')
+                    ;
 
-                if (size === 'orig') {
-                    // → https://pbs.twimg.com/media/EA0z0mvVUAAY1Ck.jpg:orig
-                    imageUri = imageUri.replace('?format=', '.').replace(/(&name=[^&]+)?$/, ':orig');
-                    return imageUri
+                    if (size === 'orig') {
+                        // → https://pbs.twimg.com/media/EA0z0mvVUAAY1Ck.jpg:orig
+                        imageUri = imageUri.replace('?format=', '.').replace(/(&name=[^&]+)?$/, ':orig');
+                        return imageUri
+                    }
                 }
             }
 
@@ -339,6 +375,16 @@ function run () {
             article.querySelectorAll('img[alt]').forEach(img => {
                 img.replaceWith(document.createTextNode(img.alt));
             });
+
+            // Drop quoted posts so their text doesn't leak into the parent's text
+            article.querySelectorAll('article article').forEach(quoted => quoted.remove());
+
+            // The tweet text container carries a lang attribute in both UIs;
+            // the old UI fallback XPath is kept for older DOM variants
+            const textDiv = article.querySelector('div[lang]');
+            if (textDiv) {
+                return textDiv.textContent
+            }
 
             let result = xp.evaluate('div/div/div[2]/div[2]/div[2]', article, null, XPathResult.STRING_TYPE).stringValue
             if (result) {
@@ -570,12 +616,18 @@ function run () {
         btnsContainer = el.closest('a');
         btnsContainer?.prepend(shareButtons);
     });
+    // New UI: the matched element is the media box itself, there is no <a> wrapper
+    hoverEnter(CONTAINER_IMG_NEW, (el) => {
+        containerType = TYPE_IMG;
+        btnsContainer = el;
+        el.prepend(shareButtons);
+    });
     hoverEnter(CONTAINER_VID, (el) => {
         containerType = TYPE_VID;
         btnsContainer = el;
         el.prepend(shareButtons);
     });
-    hoverEnter(CONTAINER_VID2, (el) => {
+    hoverEnter(CONTAINER_VID_NEW, (el) => {
         containerType = TYPE_VID;
         btnsContainer = el;
         el.prepend(shareButtons);
