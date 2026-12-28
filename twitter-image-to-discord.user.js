@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         twitter-image-to-discord.user.js
 // @namespace    https://github.com/shtrih
-// @version      2.18
+// @version      2.19
 // @description  Repost Image to Discord via Webhook in one click!
 // @author       shtrih
 // @match        https://twitter.com/*
@@ -553,7 +553,7 @@ function run () {
                 // separate pills — a pill nested into another renders concentric rings
                 const group = document.createElement('div');
                 group.className = 'share-42-group';
-                group.setAttribute('style', `top: ${i * 28 + 4}px`);
+                group.setAttribute('style', `top: ${i * 23 + 4}px`);
 
                 const link = createShareLink(cfg.hooks[i].title, i);
                 link.addEventListener('click', shareClickHandler);
